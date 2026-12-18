@@ -134,7 +134,7 @@ const CATS_E=['Comissão de financiamento','Serviços','Outras receitas'];
 const DESP_SUG=['Lavagem / polimento','Mecânica','Funilaria e pintura','Pneus','Documentação / transferência','Vistoria','Combustível','Comissão'];
 const AG_TIPOS=['Visita de cliente','Test drive','Avaliação de carro','Vistoria','Transferência / cartório','Pagamento','Entrega de carro','Outro'];
 
-let S={carros:[],lanc:[],ag:[],config:[],contas:[]},db=null,base='',demo=false,loaded=false,real=null;
+let S={carros:[],lanc:[],ag:[],config:[],contas:[],compras:[]},db=null,base='',demo=false,loaded=false,real=null;
 let view='painel',filtro='estoque',busca='',mesSel=mesAtual(),chat=[];
 
 const $=i=>document.getElementById(i);
@@ -157,6 +157,7 @@ const custoTotal=c=>num(c.valorCompra)+custoDesp(c)+num(c.transf);
 const lucroCarro=c=>c.status==='vendido'?num(c.valorVenda)-custoTotal(c)-custoVenda(c)-impostoCarro(c):null;
 const nomeCarro=c=>[c.marca,c.modelo,c.versao].filter(Boolean).join(' ')+(c.ano?' '+c.ano:'');
 const contas=()=>demo?DEMO.contas:S.contas;
+const comprasL=()=>demo?DEMO.compras:S.compras;
 const carros=()=>demo?DEMO.carros:S.carros, lancs=()=>demo?DEMO.lanc:S.lanc, ags=()=>demo?DEMO.ag:S.ag;
 const CFG0={id:'geral',regime:'nenhum',aliquota:6,base:'venda',transfPadrao:0,comissaoPct:0};
 const cfg=()=>({...CFG0,...((demo?DEMO.config:S.config).find(x=>x.id==='geral')||{})});
@@ -211,6 +212,7 @@ const DEMO=(()=>{const m=(k,d)=>{const x=new Date();if(k===0)d=Math.min(d,x.getD
   {id:uid(),tipo:'saida',cat:'Marketing e anúncios',desc:'Anúncios Instagram',valor:600,data:m(k,12)},
   {id:uid(),tipo:'entrada',cat:'Comissão de financiamento',desc:'Retorno de financiamento',valor:k%2?800:1400,data:m(k,25)}]),
  config:[],
+ compras:[{id:uid(),desc:'Jogo de tapetes para o Polo',valor:180,onde:'Auto peças',status:'fazer',prev:'',lancar:true},{id:uid(),desc:'Bateria nova',valor:520,onde:'Loja de baterias',status:'comprado',compradoEm:addDias(-1),prev:addDias(2),lancar:false},{id:uid(),desc:'Produtos de limpeza e cera',valor:240,onde:'Atacado',status:'chegou',compradoEm:addDias(-6),chegouEm:addDias(-4),lancar:false}],
  contas:[{id:uid(),tipo:'receber',desc:'Repasse do financiamento: HB20',quem:'Banco',valor:30000,venc:addDias(3),pago:false},
   {id:uid(),tipo:'receber',desc:'Parcela do cliente',quem:'Cliente exemplo',valor:2500,venc:addDias(-2),pago:false},
   {id:uid(),tipo:'pagar',desc:'Aluguel do pátio',quem:'Imobiliária',valor:4500,venc:addDias(5),pago:false,cat:'Aluguel',lancar:true},
@@ -239,18 +241,18 @@ function toast(t){document.querySelectorAll('.toast').forEach(x=>x.remove());con
 /* ---------- navegação ---------- */
 function navHtml(){
  const ic=p=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${p}"/></svg>`;
- const vv=view==='impostos'||view==='contas'?'financeiro':view;
+ const vv=view==='impostos'||view==='contas'||view==='compras'?'financeiro':view;
  $('nav').innerHTML=VIEWS.map(([k,t])=>`<a href="#${k}" class="${vv===k?'on':''}">${t}</a>`).join('');
  $('bnav').innerHTML=VIEWS.map(([k,t,p])=>`<a href="#${k}" class="${vv===k?'on':''}">${ic(p)}${t}</a>`).join('');
 }
-function route(){const h=location.hash.slice(1);view=VIEWS.some(v=>v[0]===h)||h==='impostos'||h==='contas'?h:'painel';render();window.scrollTo(0,0)}
+function route(){const h=location.hash.slice(1);view=VIEWS.some(v=>v[0]===h)||h==='impostos'||h==='contas'||h==='compras'?h:'painel';render();window.scrollTo(0,0)}
 addEventListener('hashchange',route);
 
 function render(){
  navHtml();
  if(!loaded){return}
  const top=demo?`<div class="banner"><b>Você está vendo dados de exemplo.</b> Nada disso é salvo. <button class="btn sm" data-a="demo-off">Voltar aos meus dados</button></div>`:'';
- const v={painel,estoque,financeiro,agenda,marketing,assistente,impostos,contasView}[view==='contas'?'contasView':view]();
+ const v={painel,estoque,financeiro,agenda,marketing,assistente,impostos,contasView,comprasView}[view==='contas'?'contasView':view==='compras'?'comprasView':view]();
  $('app').innerHTML=top+v;
  if(view==='assistente'){const c=$('chatbox');if(c)c.scrollTop=c.scrollHeight}
 }
@@ -380,10 +382,10 @@ function pgtoDe(c){return c.pgto||(num(c.aReceber)?{tipo:'financiado',entrada:0,
 function mesMais(d,i){const[a,m,dd]=d.split('-').map(Number);const x=new Date(a,m-1+i,1);const ult=new Date(x.getFullYear(),x.getMonth()+1,0).getDate();return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(Math.min(dd,ult)).padStart(2,'0')}
 function custosPadrao(){return[]}
 function cvRow(d){d=d||{desc:'',v:''};return `<div class="desp cv" style="grid-template-columns:minmax(0,1fr) 120px 44px"><input list="cvsug" value="${esc(d.desc)}" placeholder="O que foi" aria-label="Custo da venda"><input inputmode="decimal" value="${d.v?esc(d.v):''}" placeholder="R$" aria-label="Valor"><button type="button" data-a="rm-desp" aria-label="Remover">×</button></div>`}
-function despRow(d){d=d||{d:hoje(),desc:'',v:''};return `<div class="desp"><input type="date" value="${esc(d.d)}" aria-label="Data"><input list="dsug" value="${esc(d.desc)}" placeholder="O que foi" aria-label="Descrição"><input inputmode="decimal" value="${d.v?esc(d.v):''}" placeholder="R$" aria-label="Valor"><button type="button" data-a="rm-desp" aria-label="Remover despesa">×</button></div>`}
+function despRow(d){d=d||{d:hoje(),desc:'',v:''};return `<div class="desp"${d.cp?' data-cp="'+esc(d.cp)+'"':''}><input type="date" value="${esc(d.d)}" aria-label="Data"><input list="dsug" value="${esc(d.desc)}" placeholder="O que foi" aria-label="Descrição"><input inputmode="decimal" value="${d.v?esc(d.v):''}" placeholder="R$" aria-label="Valor"><button type="button" data-a="rm-desp" aria-label="Remover despesa">×</button></div>`}
 function lerCarro(){
  const g=k=>$('c_'+k).value.trim(),id=$('fc').dataset.id;
- const despesas=[...document.querySelectorAll('#despList .desp:not(.cv)')].map(r=>{const i=r.querySelectorAll('input');return{d:i[0].value,desc:i[1].value.trim(),v:num(i[2].value)}}).filter(d=>d.desc||d.v);
+ const despesas=[...document.querySelectorAll('#despList .desp:not(.cv)')].map(r=>{const i=r.querySelectorAll('input');return{d:i[0].value,desc:i[1].value.trim(),v:num(i[2].value),...(r.dataset.cp?{cp:r.dataset.cp}:{})}}).filter(d=>d.desc||d.v);
  const c={id:id||uid(),marca:g('marca'),modelo:g('modelo'),versao:g('versao'),ano:g('ano'),placa:g('placa').toUpperCase(),cor:g('cor'),km:g('km'),status:g('status'),dataCompra:g('dataCompra'),valorCompra:num(g('valorCompra')),transf:num(g('transf')),precoAnuncio:num(g('precoAnuncio')),fipe:num(g('fipe')),mediaMercado:num(g('mediaMercado')),despesas,obs:g('obs'),docs:lerDocs(),despachante:g('despachante'),protocolo:g('protocolo')};
  if(c.status==='vendido'){c.dataVenda=g('dataVenda');c.valorVenda=num(g('valorVenda'));c.cliente=g('cliente');c.cliTel=g('cliTel');c.cliCpf=g('cliCpf');c.comissaoPct=num(g('comissaoPct'));const pt=$('p_tipo').value;c.pgto={tipo:pt,entrada:pt==='avista'?0:num($('p_entrada').value),finValor:pt==='financiado'?num($('p_finValor').value):0,finData:$('p_finData').value,parcelas:pt==='parcelado'?Math.round(num($('p_parcelas').value)):0,valorParcela:pt==='parcelado'?num($('p_valorParcela').value):0,primeira:$('p_primeira').value};delete c.aReceber;delete c.vencReceber;
   const ant=find('carros',c.id);c.troca=$('c_temTroca').checked&&num($('t_valor').value)?{id:ant?.troca?.id||'',marca:$('t_marca').value.trim(),modelo:$('t_modelo').value.trim(),ano:$('t_ano').value.trim(),placa:$('t_placa').value.trim().toUpperCase(),valor:num($('t_valor').value)}:null;
@@ -435,7 +437,7 @@ function financeiro(){
  <div class="card" style="margin-top:16px"><h2>Lançamentos de ${mesLongo(mesSel)}</h2>
  ${L.length?`<table class="stack"><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th class="n">Valor</th><th></th></tr></thead><tbody>${L.map(l=>`<tr><td>${dbr(l.data)}</td><td>${esc(l.desc||'—')}</td><td>${esc(l.cat)}</td><td class="n ${l.tipo==='entrada'?'pos':'neg'}">${l.tipo==='entrada'?'+':'−'} ${brl(l.valor)}</td><td class="n"><button class="btn g sm" data-a="edit-lanc" data-id="${esc(l.id)}">Editar</button></td></tr>`).join('')}</tbody></table>`:`<div class="empty">Nenhum lançamento.<div style="margin-top:10px"><button class="btn sm" data-a="novo-lanc">Lançar despesa ou receita</button></div></div>`}</div>`;
 }
-function finTabs(on){return `<div class="chips">${[['financeiro','Resumo do mês'],['contas','Contas a pagar e receber'],['impostos','Custos de venda e imposto']].map(([k,t])=>`<a class="chip ${on===k?'on':''}" href="#${k}" style="text-decoration:none;${on===k?'':'color:inherit'}">${t}</a>`).join('')}</div>`}
+function finTabs(on){return `<div class="chips">${[['financeiro','Resumo do mês'],['contas','Contas a pagar e receber'],['compras','Compras a fazer'],['impostos','Custos de venda e imposto']].map(([k,t])=>`<a class="chip ${on===k?'on':''}" href="#${k}" style="text-decoration:none;${on===k?'':'color:inherit'}">${t}</a>`).join('')}</div>`}
 function formLanc(l){
  l=l||{tipo:'saida',data:hoje(),cat:CATS_S[0]};
  const cats=l.tipo==='entrada'?CATS_E:CATS_S;
@@ -634,6 +636,63 @@ function contasView(){
  ${ab.length?bloco('Atrasadas',venc)+bloco('Próximos 7 dias',sem)+bloco('Mais para frente',dep):`<div class="card empty"><b>Nenhuma conta em aberto</b>Cadastre o aluguel, parcelas e repasses de financiamento para não esquecer.</div>`}
  ${pg.length?`<details class="card"><summary style="cursor:pointer;font-weight:700">Já pagas e recebidas (${pg.length})</summary>${pg.map(contaItem).join('')}</details>`:''}`;
 }
+/* ---------- COMPRAS A FAZER ---------- */
+const CP_ST={fazer:'A comprar',comprado:'Comprado, esperando chegar',chegou:'Chegou'};
+function compraItem(x){
+ const c=x.carroId&&find('carros',x.carroId);const atras=x.status==='comprado'&&x.prev&&x.prev<hoje();
+ const quando=x.status==='fazer'?'anotado':x.status==='comprado'?(x.prev?'chega '+dbr(x.prev).slice(0,5):'comprado'):'chegou '+dbr(x.chegouEm||hoje()).slice(0,5);
+ const bt=x.status==='fazer'?`<button class="btn sm" data-a="cp-st" data-id="${esc(x.id)}" data-st="comprado">Comprei</button>`:x.status==='comprado'?`<button class="btn sm" style="background:var(--green)" data-a="cp-st" data-id="${esc(x.id)}" data-st="chegou">Chegou</button><button class="btn g sm" data-a="cp-st" data-id="${esc(x.id)}" data-st="fazer">Desfazer</button>`:`<button class="btn g sm" data-a="cp-st" data-id="${esc(x.id)}" data-st="comprado">Desfazer</button>`;
+ return `<div class="ag ${x.status==='chegou'?'done':''}"><div><div class="h ${atras?'neg':''}">${brl(x.valor)}</div><div class="d ${atras?'neg':''}">${atras?'atrasado':quando}</div></div>
+ <div class="x"><b>${esc(x.desc)}</b><div class="d">${esc([x.onde,c?nomeCarro(c):'',x.obs].filter(Boolean).join(' · '))}</div></div>
+ <div class="row">${bt}<button class="btn g sm" data-a="cp-edit" data-id="${esc(x.id)}">Editar</button></div></div>`;
+}
+function comprasView(){
+ const L=comprasL().slice().sort((a,b)=>(a.prev||'9').localeCompare(b.prev||'9'));
+ const g=s=>L.filter(x=>x.status===s),sum=l=>l.reduce((t,x)=>t+num(x.valor),0);
+ const fz=g('fazer'),cp=g('comprado'),ch=g('chegou').sort((a,b)=>(b.chegouEm||'').localeCompare(a.chegouEm||''));
+ const mes=hoje().slice(0,7),chMes=ch.filter(x=>(x.chegouEm||'').startsWith(mes));
+ const bloco=(t,l,s)=>`<div class="card" style="margin-bottom:12px"><h2>${t} <span class="tag">${l.length}</span></h2>${l.length?l.map(compraItem).join(''):`<p class="sub" style="margin:0">${s}</p>`}</div>`;
+ return `${finTabs('compras')}<div class="row" style="justify-content:space-between"><div><h1>Compras a fazer</h1><p class="sub">Anote o que precisa comprar, marque quando comprou e quando chegou.</p></div>
+ <button class="btn" data-a="cp-novo">+ Anotar compra</button></div>
+ <div class="grid" style="margin-bottom:16px">
+ <div class="card kpi"><div class="l">A comprar</div><div class="v">${brl(sum(fz))}</div><div class="s">${fz.length} ${fz.length===1?'item':'itens'}</div></div>
+ <div class="card kpi"><div class="l">Esperando chegar</div><div class="v warn">${brl(sum(cp))}</div><div class="s">${cp.length} ${cp.length===1?'item':'itens'}</div></div>
+ <div class="card kpi"><div class="l">Chegou este mês</div><div class="v pos">${brl(sum(chMes))}</div><div class="s">${chMes.length} ${chMes.length===1?'item':'itens'}</div></div></div>
+ ${bloco('A comprar',fz,'Nada anotado. Toque em "+ Anotar compra".')}${bloco('Comprado, esperando chegar',cp,'Nada esperando chegar.')}
+ ${ch.length?`<details class="card"><summary style="cursor:pointer;font-weight:700">Já chegou (${ch.length})</summary>${ch.slice(0,30).map(compraItem).join('')}</details>`:''}`;
+}
+function formCompra(x){
+ x=x||{status:'fazer',lancar:false};const est=carros().filter(c=>c.status!=='vendido'||c.id===x.carroId);
+ return `<h2>${x.id?'Editar compra':'Anotar compra'}<button class="x-close" data-a="fechar" aria-label="Fechar">×</button></h2>
+ <form id="fcp" data-id="${esc(x.id||'')}"><div class="f">
+ <label class="w">O que comprar<input id="p2_desc" value="${esc(x.desc)}" required placeholder="Ex.: Jogo de pneus para o Onix"></label>
+ <label>Valor (R$)<input id="p2_valor" inputmode="decimal" value="${num(x.valor)?esc(x.valor):''}" placeholder="Ex.: 1.200"></label>
+ <label>Onde comprar<input id="p2_onde" value="${esc(x.onde)}" placeholder="Loja ou fornecedor"></label>
+ <label>Para qual carro<select id="p2_carro"><option value="">Para a loja (geral)</option>${est.map(c=>`<option value="${esc(c.id)}" ${c.id===x.carroId?'selected':''}>${esc(nomeCarro(c))}</option>`).join('')}</select></label>
+ <label>Previsão de chegada<input id="p2_prev" type="date" value="${esc(x.prev||'')}"></label>
+ <label>Situação<select id="p2_status">${Object.entries(CP_ST).map(([k,t])=>`<option value="${k}" ${x.status===k?'selected':''}>${t}</option>`).join('')}</select></label>
+ <label class="w">Observação<input id="p2_obs" value="${esc(x.obs)}" placeholder="Opcional"></label>
+ <label class="w" style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="p2_lancar" style="width:22px;min-height:22px" ${x.lancar?'checked':''}> Quando comprar, lançar o valor (no carro escolhido ou como despesa da loja)</label>
+ </div>
+ <div class="row" style="margin-top:12px;justify-content:space-between"><div>${x.id?`<button type="button" class="btn r" data-a="cp-del" data-id="${esc(x.id)}">Excluir</button>`:''}</div><div class="row"><button type="button" class="btn g" data-a="fechar">Cancelar</button><button class="btn">Salvar</button></div></div></form>`;
+}
+/* lança ou tira o valor da compra (no carro ou no financeiro), conforme a situação */
+function compraLanc(x){
+ const on=x.lancar&&x.status!=='fazer'&&num(x.valor)>0,lid='cp-'+x.id;
+ carros().forEach(c=>{const tem=(c.despesas||[]).some(d=>d.cp===x.id),quer=on&&c.id===x.carroId;
+  if(tem&&!quer)salvar('carros',{...c,despesas:c.despesas.filter(d=>d.cp!==x.id)});
+  else if(quer){const ds=(c.despesas||[]).filter(d=>d.cp!==x.id);ds.push({d:x.compradoEm||hoje(),desc:x.desc,v:num(x.valor),cp:x.id});if(!tem||JSON.stringify(ds)!==JSON.stringify(c.despesas))salvar('carros',{...c,despesas:ds})}});
+ const ex=find('lanc',lid),querL=on&&!x.carroId;
+ if(querL)salvar('lanc',{id:lid,tipo:'saida',cat:'Outras despesas',desc:'Compra: '+x.desc,valor:num(x.valor),data:x.compradoEm||hoje()});
+ else if(ex)apagar('lanc',lid);
+}
+function mudarCompra(x,st){
+ const n={...x,status:st};
+ if(st==='fazer'){n.compradoEm='';n.chegouEm=''}
+ if(st==='comprado'){n.compradoEm=x.compradoEm||hoje();n.chegouEm=''}
+ if(st==='chegou'){n.compradoEm=x.compradoEm||hoje();n.chegouEm=hoje()}
+ salvar('compras',n);compraLanc(n);toast({fazer:'Voltou para a lista',comprado:'Marcado como comprado',chegou:'Marcado como chegou'}[st]);
+}
 function formConta(x){
  x=x||{tipo:'pagar',venc:hoje(),lancar:true,cat:CATS_P[1]};const rec=x.tipo==='receber';
  return `<h2>${x.id?'Editar conta':rec?'Nova conta a receber':'Nova conta a pagar'}<button class="x-close" data-a="fechar" aria-label="Fechar">×</button></h2>
@@ -714,6 +773,9 @@ document.addEventListener('click',e=>{
   'feito-ag':()=>{const x=find('ag',id);salvar('ag',{...x,feito:!x.feito})},
   'del-ag':()=>confirmar('Excluir este compromisso?',()=>apagar('ag',id)),
   'perg':()=>perguntar(PERG[+id]),
+  'cp-novo':()=>abrir(formCompra(),'compra'),'cp-edit':()=>abrir(formCompra(find('compras',id)),'compra'),
+  'cp-st':()=>mudarCompra(find('compras',id),b.dataset.st),
+  'cp-del':()=>{const x=find('compras',id);confirmar('Excluir esta compra?',()=>{apagar('compras',id);compraLanc({...x,lancar:false})})},
   'mk-tab':()=>{mkTab=id;render()},'mk-ia':mkCriarIA,'mk-copy':()=>mkCopiar(+id),
   'vender':vender,'vender-este':()=>abrir(formCarro({...find('carros',id),_vender:1}),'carro'),
   'nova-conta':()=>abrir(formConta({tipo:id,venc:hoje(),lancar:true,cat:CATS_P[1]}),'conta'),'edit-conta':()=>abrir(formConta(find('contas',id)),'conta'),
@@ -746,6 +808,10 @@ document.addEventListener('submit',e=>{
   if(ex)salvar('contas',{...ex,...b,venc:$('k2_venc').value});
   else{const n=+($('k2_rep')?.value||1),[a,mm,d]=$('k2_venc').value.split('-').map(Number);for(let i=0;i<n;i++){const dt=new Date(a,mm-1+i,Math.min(d,28));const venc=i?dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(d>28?28:d).padStart(2,'0'):$('k2_venc').value;salvar('contas',{id:uid()+i,...b,desc:b.desc+(n>1?' ('+(i+1)+'/'+n+')':''),venc,pago:false})}}
   fechar();toast('Conta salva')}
+ if(f.id==='fcp'){const ex=find('compras',f.dataset.id),desc=$('p2_desc').value.trim();if(!desc){toast('Escreva o que vai comprar');return}
+  const st=$('p2_status').value,n={...(ex||{}),id:ex?.id||uid(),desc,valor:num($('p2_valor').value),onde:$('p2_onde').value.trim(),carroId:$('p2_carro').value,prev:$('p2_prev').value,obs:$('p2_obs').value.trim(),lancar:$('p2_lancar').checked,status:st};
+  if(st==='fazer'){n.compradoEm='';n.chegouEm=''}else{n.compradoEm=n.compradoEm||hoje();if(st==='chegou')n.chegouEm=n.chegouEm||hoje();else n.chegouEm=''}
+  salvar('compras',n);compraLanc(n);fechar();toast('Compra salva')}
  if(f.id==='fcfg'){salvar('config',salvarCfg());toast('Configuração salva')}
  if(f.id==='fq'){const q=$('q').value;$('q').value='';perguntar(q)}
 });
@@ -762,15 +828,15 @@ async function iniciar(){
   const id=await u.id();if(!id)throw 0;
   db=d;base='data/users/'+id+'/lists/';
   const got={};
-  ['carros','lanc','ag','config','contas'].forEach(k=>db.collection('data/users/'+id+'/lists/'+k).onSnapshot(snap=>{
+  ['carros','lanc','ag','config','contas','compras'].forEach(k=>db.collection('data/users/'+id+'/lists/'+k).onSnapshot(snap=>{
    S[k]=snap.docs.map(x=>({...x.data(),id:x.id}));got[k]=1;
-   if(Object.keys(got).length===5&&!loaded){loaded=true;clearTimeout(t)}
+   if(Object.keys(got).length===6&&!loaded){loaded=true;clearTimeout(t)}
    if(loaded&&!aberto)render();
   },err=>{if(!loaded){clearTimeout(t);usarLocal()}}));
  }catch(e){clearTimeout(t);usarLocal()}
 }
 function usarLocal(){
- db=null;try{const x=JSON.parse(localStorage.getItem(LKEY)||'null');if(x)S={carros:x.carros||[],lanc:x.lanc||[],ag:x.ag||[],config:x.config||[],contas:x.contas||[]}}catch(e){}
+ db=null;try{const x=JSON.parse(localStorage.getItem(LKEY)||'null');if(x)S={carros:x.carros||[],lanc:x.lanc||[],ag:x.ag||[],config:x.config||[],contas:x.contas||[],compras:x.compras||[]}}catch(e){}
  loaded=true;render();
  toast('Salvando só neste aparelho');
 }
