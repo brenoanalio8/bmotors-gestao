@@ -93,8 +93,8 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .bnav{display:none}
 @media(max-width:760px){
  nav{display:none}
- .bnav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;bottom:0;left:0;right:0;background:#2b3035;z-index:6;padding-bottom:env(safe-area-inset-bottom)}
- .bnav a{color:#c9ced4;text-decoration:none;text-align:center;font-size:12px;font-weight:600;padding:8px 2px;min-height:56px;display:flex;flex-direction:column;align-items:center;gap:2px}
+ .bnav{display:grid;grid-template-columns:repeat(6,1fr);position:fixed;bottom:0;left:0;right:0;background:#2b3035;z-index:6;padding-bottom:env(safe-area-inset-bottom)}
+ .bnav a{color:#c9ced4;text-decoration:none;text-align:center;font-size:11px;font-weight:600;padding:8px 2px;min-height:56px;display:flex;flex-direction:column;align-items:center;gap:2px}
  .bnav a.on{color:#1c8cf0}
  .bnav svg{width:22px;height:22px}
  .desp{grid-template-columns:1fr 1fr;}
@@ -124,6 +124,7 @@ const VIEWS=[
  ['estoque','Estoque','M5 17h14M6 17l1.5-6h9L18 17M7 17v2M17 17v2M8 14h.01M16 14h.01M9 11l1-3h4l1 3'],
  ['financeiro','Financeiro','M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6'],
  ['agenda','Agenda','M4 5h16v16H4zM4 9h16M8 3v4M16 3v4'],
+ ['marketing','Marketing','M3 10v4h3l6 5V5L6 10zM16 9a3 3 0 0 1 0 6M19 6a7 7 0 0 1 0 12'],
  ['assistente','Assistente','M4 5h16v11H8l-4 4z']];
 const CATS_S=['Aluguel','Água e luz','Internet e telefone','Salários e comissões','Marketing e anúncios','Taxas, alvarás e IPVA','Documentação e despachante','Combustível','Contador','Outras despesas'];
 const CATS_E=['Comissão de financiamento','Serviços','Outras receitas'];
@@ -246,7 +247,7 @@ function render(){
  navHtml();
  if(!loaded){return}
  const top=demo?`<div class="banner"><b>Você está vendo dados de exemplo.</b> Nada disso é salvo. <button class="btn sm" data-a="demo-off">Voltar aos meus dados</button></div>`:'';
- const v={painel,estoque,financeiro,agenda,assistente,impostos,contasView}[view==='contas'?'contasView':view]();
+ const v={painel,estoque,financeiro,agenda,marketing,assistente,impostos,contasView}[view==='contas'?'contasView':view]();
  $('app').innerHTML=top+v;
  if(view==='assistente'){const c=$('chatbox');if(c)c.scrollTop=c.scrollHeight}
 }
@@ -490,6 +491,102 @@ async function perguntar(q){
  pensando=false;render();
 }
 
+/* ---------- MARKETING ---------- */
+let mkTab='roteiros',mkCarro='',mkIA='',mkPensando=false;
+const MK_TABS=[['roteiros','Roteiros de vídeo'],['posts','Ideias de post'],['fotos','Fotos do carro'],['legendas','Legendas prontas']];
+const ROTEIROS=[
+ {t:'Tour do carro em 30 segundos',d:'30 s · Reels, TikTok e Status',o:'Mostrar o carro inteiro rápido e levar o cliente para o WhatsApp.',c:[
+  ['0–3 s','De frente para o carro, andando até ele. Comece já falando.','"Chegou na B Motors: {carro} {ano}, {cor}!"'],
+  ['3–10 s','Volta em torno do carro, devagar: frente, lateral, traseira, rodas.','"Olha o estado desse carro: lataria inteira, pneu bom."'],
+  ['10–18 s','Abra a porta, mostre banco, volante e painel ligado (km aparecendo).','"Por dentro tá novinho, com {km}."'],
+  ['18–25 s','Detalhes: ar-condicionado, central, porta-malas aberto.','"Ar gelando, porta-malas grande, pronto pra viajar."'],
+  ['25–30 s','Você de frente para a câmera, com o carro atrás.','"{preco}. Chama no WhatsApp que eu te passo tudo e a gente faz sua proposta!"']]},
+ {t:'Preço na lata',d:'20–30 s · Reels e TikTok',o:'Prender atenção com o preço logo no começo. Vídeo que mais gera mensagem.',c:[
+  ['0–2 s','Texto grande na tela com o preço. Você aponta para o carro.','"Quanto você acha que custa esse {carro}?"'],
+  ['2–8 s','Mostre o carro andando ou em volta dele.','"{ano}, {km}, {cor}."'],
+  ['8–20 s','Três motivos rápidos, um por cena (ex.: econômico, revisado, documento ok).','"Econômico, revisado e com documento em dia."'],
+  ['20–30 s','Revele o preço e mostre a entrada facilitada.','"Por {preco}. E dá pra financiar ou dar seu carro na troca. Chama no direct!"']]},
+ {t:'Antes e depois da preparação',d:'30–45 s · Reels',o:'Mostrar o cuidado da loja. Passa confiança: o cliente vê o que foi feito no carro.',c:[
+  ['0–5 s','Carro como chegou: sujo, com os detalhes a arrumar.','"Olha como esse {carro} chegou aqui na loja…"'],
+  ['5–25 s','Cenas rápidas do serviço sendo feito (lavagem, pintura, polimento).','"A gente fez: {servicos}."'],
+  ['25–40 s','Carro pronto, brilhando, câmera girando em volta.','"E olha como ficou! Pronto pra você."'],
+  ['40–45 s','Você ao lado do carro.','"{preco}. Chama no WhatsApp."']]},
+ {t:'Entrega da chave',d:'15–20 s · Reels e Status',o:'Prova social: mostra que a loja vende e que o cliente sai feliz. Peça autorização ao cliente antes de gravar.',c:[
+  ['0–5 s','Cliente ao lado do carro, você entregando a chave.','"Mais um sonho realizado aqui na B Motors!"'],
+  ['5–12 s','Cliente entrando no carro, sorrindo, buzina ou aceno.','"Parabéns, {cliente}, pelo {carro}!"'],
+  ['12–20 s','Você para a câmera.','"Quer ser o próximo? Chama no WhatsApp."']]},
+ {t:'Dica rápida (vídeo de autoridade)',d:'30–45 s · Reels e TikTok',o:'Ensinar algo útil. Faz as pessoas confiarem na loja antes mesmo de precisar de carro.',c:[
+  ['0–3 s','Você de frente para a câmera, com um carro atrás.','"3 coisas que você tem que olhar antes de comprar um seminovo."'],
+  ['3–15 s','Mostre no carro: emenda de pintura e folga nas portas.','"Um: olha a pintura e as frestas das portas."'],
+  ['15–27 s','Mostre o painel e a quilometragem, o manual e as revisões.','"Dois: confere se a km bate com o estado e com as revisões."'],
+  ['27–40 s','Mostre o documento (sem aparecer dado do dono).','"Três: puxa o histórico do documento e de multas."'],
+  ['40–45 s','Final.','"Aqui na B Motors a gente já faz isso por você. Segue pra mais dicas!"']]}];
+const POSTS=[
+ ['Segunda','Carro novo no estoque','Tour do carro em 30 segundos (roteiro 1) e foto no feed.'],
+ ['Terça','Dica rápida','Vídeo de dica (roteiro 5) ou carrossel com 3 dicas de compra.'],
+ ['Quarta','Preço na lata','Vídeo do preço (roteiro 2) do carro com mais cara de oportunidade.'],
+ ['Quinta','Bastidores','Antes e depois da preparação (roteiro 3), ou o dia a dia na loja.'],
+ ['Sexta','Oferta do fim de semana','Story com contagem regressiva e condição especial até domingo.'],
+ ['Sábado','Entrega ou cliente feliz','Entrega da chave (roteiro 4) ou print de avaliação do Google.'],
+ ['Todo dia','Status do WhatsApp','2 a 4 carros do estoque com preço. É o post que mais vende em loja pequena.']];
+const FOTOS=['Frente em 45° (a foto de capa, sempre igual em todos os carros)','Frente reta','Lateral do motorista','Traseira em 45°','Traseira reta','Roda e pneu de perto','Banco da frente com a porta aberta','Banco de trás','Painel ligado mostrando a km','Central multimídia e ar-condicionado','Porta-malas aberto','Motor (capô aberto, limpo)','Chave e manual','Detalhe ou defeito, se houver (mostrar passa confiança)'];
+const FOTO_DICAS=['Fotografe sempre no mesmo lugar, com fundo limpo (parede lisa ou muro).','Melhor horário: manhã cedo ou fim da tarde. Evite sol do meio-dia.','Celular na horizontal, na altura do farol, sem zoom.','Carro lavado, pneu pretinho, sem nada solto dentro.','Use sempre a mesma moldura ou logo no canto. Fica com cara de loja grande.'];
+function mkFill(txt,c){
+ const k=c&&num(c.km)?Number(num(c.km)).toLocaleString('pt-BR')+' km':'km baixa';
+ const sv=c&&(c.despesas||[]).length?(c.despesas||[]).map(d=>d.desc).filter(Boolean).join(', ').toLowerCase():'lavagem, polimento e revisão';
+ const m={carro:c?[c.marca,c.modelo,c.versao].filter(Boolean).join(' '):'esse carro',ano:c&&c.ano?c.ano:'',cor:c&&c.cor?c.cor:'',km:k,preco:c&&num(c.precoAnuncio)?brl(c.precoAnuncio):'Preço especial',servicos:sv,cliente:'(nome do cliente)'};
+ return txt.replace(/\{(\w+)\}/g,(_,x)=>m[x]||'').replace(/\s+,/g,',').replace(/ {2,}/g,' ').replace(/, !/g,'!').replace(/ ,/g,',');
+}
+function mkLegendas(c){
+ const n=c?mkFill('{carro} {ano}',c):'Carro do estoque';
+ return [
+  `🚗 ${n}${c&&c.cor?' • '+c.cor:''}\n📍 ${mkFill('{km}',c)}\n💰 ${mkFill('{preco}',c)}\n✅ Aceitamos seu carro na troca e financiamos\n📲 Chama no WhatsApp e agende sua visita!\n\n#BMotors #seminovos #PousoAlegre #carrosusados #SulDeMinas`,
+  `Esse ${n} acabou de chegar e já tá pronto pra você 🔑\nRevisado, documentação em dia e preço justo: ${mkFill('{preco}',c)}.\nVem ver de perto aqui na B Motors!\n\n#BMotors #PousoAlegre #seminovos`,
+  `Fim de semana com carro novo? 😎\n${n} com condição especial até domingo.\nManda "EU QUERO" no direct que a gente te chama!\n\n#BMotors #oferta #PousoAlegre`,
+  `Mais um cliente feliz saindo com o carro novo! 🎉\nObrigado pela confiança, (nome do cliente).\nQuer ser o próximo? Chama no WhatsApp.\n\n#BMotors #clientefeliz #PousoAlegre`];
+}
+function marketing(){
+ const est=carros().filter(c=>c.status!=='vendido');
+ if(mkCarro&&!est.some(c=>c.id===mkCarro))mkCarro='';
+ const c=mkCarro?est.find(x=>x.id===mkCarro):null;
+ const sel=`<label style="max-width:420px">Carro para preencher os textos<select id="mkCarro"><option value="">Nenhum (texto genérico)</option>${est.map(x=>`<option value="${esc(x.id)}" ${x.id===mkCarro?'selected':''}>${esc(nomeCarro(x))}${num(x.precoAnuncio)?' · '+brl(x.precoAnuncio):''}</option>`).join('')}</select></label>`;
+ let corpo='';
+ if(mkTab==='roteiros'){
+  corpo=`<div class="card" style="margin-bottom:14px"><div class="row" style="justify-content:space-between;align-items:flex-end">${sel}<button class="btn" data-a="mk-ia" ${mkPensando?'disabled':''}>${mkPensando?'Criando roteiro…':'Criar roteiro novo com o assistente'}</button></div>${mkIA?`<div class="msg a" style="max-width:none;margin-top:14px">${esc(mkIA)}</div>`:''}</div>
+  ${ROTEIROS.map((r,i)=>`<div class="card" style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${i+1}. ${esc(r.t)}</h2><span class="tag">${esc(r.d)}</span></div><p class="sub" style="margin:6px 0 10px">${esc(r.o)}</p>
+  <table class="stack"><thead><tr><th style="width:80px">Tempo</th><th>O que filmar</th><th>O que falar</th></tr></thead><tbody>${r.c.map(([tm,f,fa])=>`<tr><td><b>${esc(tm)}</b></td><td>${esc(f)}</td><td>${esc(mkFill(fa,c))}</td></tr>`).join('')}</tbody></table></div>`).join('')}
+  <div class="card"><h2>Dicas para gravar</h2><ul style="margin:0;padding-left:20px;line-height:1.7"><li>Grave com o celular <b>na vertical</b>, para Reels, TikTok e Status.</li><li>Os <b>3 primeiros segundos</b> decidem se a pessoa assiste. Comece já falando do carro.</li><li>Fale olhando para a câmera, como se fosse com um amigo.</li><li>Coloque <b>legenda escrita</b> no vídeo: a maioria assiste sem som.</li><li>Termine sempre chamando para o WhatsApp.</li></ul></div>`;
+ } else if(mkTab==='posts'){
+  corpo=`<div class="card"><h2>Calendário da semana</h2><p class="sub">Um post por dia no Instagram e, todo dia, o estoque no Status do WhatsApp.</p><table class="stack"><thead><tr><th>Dia</th><th>Tema</th><th>O que postar</th></tr></thead><tbody>${POSTS.map(([d,t,o])=>`<tr><td><b>${d}</b></td><td>${t}</td><td>${o}</td></tr>`).join('')}</tbody></table></div>
+  <div class="two"><div class="card"><h2>Stories para o dia a dia</h2><ul style="margin:0;padding-left:20px;line-height:1.7"><li>Enquete: "Qual vocês preferem: A ou B?" com dois carros do estoque.</li><li>Caixinha de perguntas: "Tire sua dúvida sobre financiamento".</li><li>Bastidor: carro chegando, sendo lavado, foto sendo tirada.</li><li>Contagem regressiva para a oferta do fim de semana.</li></ul></div>
+  <div class="card"><h2>Para crescer no bairro</h2><ul style="margin:0;padding-left:20px;line-height:1.7"><li>Marque a localização da loja em todo post.</li><li>Peça avaliação no Google para cada cliente que comprar.</li><li>Poste em grupos de compra e venda de Pouso Alegre no Facebook.</li><li>Anuncie os carros também na OLX e no Webmotors.</li></ul></div></div>`;
+ } else if(mkTab==='fotos'){
+  corpo=`<div class="two" style="margin-top:0"><div class="card"><h2>As ${FOTOS.length} fotos de cada carro</h2><p class="sub">Sempre na mesma ordem, em todos os carros. A primeira é a capa do anúncio.</p><ol style="margin:0;padding-left:22px;line-height:1.8">${FOTOS.map(f=>`<li>${esc(f)}</li>`).join('')}</ol></div>
+  <div class="card"><h2>Como deixar com cara de loja grande</h2><ul style="margin:0;padding-left:20px;line-height:1.8">${FOTO_DICAS.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></div></div>`;
+ } else {
+  corpo=`<div class="card" style="margin-bottom:14px">${sel}</div>${mkLegendas(c).map((l,i)=>`<div class="card" style="margin-bottom:12px"><div class="row" style="justify-content:space-between;margin-bottom:8px"><b>Legenda ${i+1}</b><button class="btn g sm" data-a="mk-copy" data-id="${i}">Copiar</button></div><div style="white-space:pre-wrap" id="leg${i}">${esc(l)}</div></div>`).join('')}`;
+ }
+ return `<h1>Marketing</h1><p class="sub">Roteiros de vídeo, ideias de post, padrão de fotos e legendas prontas para a B Motors.</p>
+ <div class="chips">${MK_TABS.map(([k,t])=>`<button class="chip ${mkTab===k?'on':''}" data-a="mk-tab" data-id="${k}">${t}</button>`).join('')}</div>${corpo}`;
+}
+async function mkCriarIA(){
+ if(mkPensando)return;
+ const c=mkCarro?find('carros',mkCarro):null;
+ if(!sample){mkIA='O assistente não está disponível nesta tela. Abra o sistema pelo Claude e permita o acesso quando ele pedir. Enquanto isso, use os roteiros prontos abaixo.';render();return}
+ mkPensando=true;mkIA='';render();
+ const info=c?JSON.stringify({carro:nomeCarro(c),cor:c.cor,km:c.km,preco_anuncio:num(c.precoAnuncio),servicos_feitos:(c.despesas||[]).map(d=>d.desc),observacoes:c.obs}):'nenhum carro escolhido: faça um roteiro de apresentação da loja';
+ const p=`Você ajuda a B Motors, uma loja de carros seminovos em Pouso Alegre (MG), com marketing no Instagram, TikTok e Status do WhatsApp. Crie UM roteiro de vídeo vertical de 30 a 45 segundos, diferente do comum, para vender o carro abaixo. Em português do Brasil, simples. Formato: título; depois cada cena numa linha com "tempo | o que filmar | o que falar"; no fim, uma legenda curta com 3 hashtags. Sem markdown, sem asteriscos. Não invente defeitos nem garantias que não estão nos dados.\n\nCARRO: ${info}`;
+ try{const r=await sample([{role:'user',content:p}],{modelTier:'default'});mkIA=(r.text||'').replace(/\*\*/g,'')}
+ catch(e){mkIA=e&&e.code==='rate_limited'?'Muitos pedidos seguidos. Espere um minuto e tente de novo.':'Não consegui criar agora. Tente de novo.'}
+ mkPensando=false;render();
+}
+function mkCopiar(i){
+ const el=$('leg'+i);if(!el)return;const t=el.textContent;
+ const ok=()=>toast('Legenda copiada!');
+ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(ok,()=>mkSelecionar(el))}else mkSelecionar(el);
+}
+function mkSelecionar(el){const r=document.createRange();r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r);try{document.execCommand('copy')?toast('Legenda copiada!'):toast('Texto selecionado: copie com Ctrl+C.')}catch(e){toast('Texto selecionado: copie com Ctrl+C.')}}
+
 /* ---------- folha (formulários) ---------- */
 let aberto=null;
 function abrir(html,tipo){aberto=tipo;$('box').innerHTML=html;$('sheet').classList.add('open');const f=$('box').querySelector('input:not([type=hidden]),select');f&&f.focus();if(tipo==='carro')atualizaResumoCarro()}
@@ -601,6 +698,7 @@ document.addEventListener('click',e=>{
   'feito-ag':()=>{const x=find('ag',id);salvar('ag',{...x,feito:!x.feito})},
   'del-ag':()=>confirmar('Excluir este compromisso?',()=>apagar('ag',id)),
   'perg':()=>perguntar(PERG[+id]),
+  'mk-tab':()=>{mkTab=id;render()},'mk-ia':mkCriarIA,'mk-copy':()=>mkCopiar(+id),
   'vender':vender,'vender-este':()=>abrir(formCarro({...find('carros',id),_vender:1}),'carro'),
   'nova-conta':()=>abrir(formConta({tipo:id,venc:hoje(),lancar:true,cat:CATS_P[1]}),'conta'),'edit-conta':()=>abrir(formConta(find('contas',id)),'conta'),
   'pagar-conta':()=>marcarConta(find('contas',id)),'del-conta':()=>confirmar('Excluir esta conta?',()=>apagar('contas',id)),
@@ -611,7 +709,7 @@ document.addEventListener('input',e=>{
  if(e.target.id==='busca'){busca=e.target.value;const p=e.target.selectionStart;render();const i=$('busca');i.focus();i.setSelectionRange(p,p)}
  else if(e.target.closest('#fc'))atualizaResumoCarro();
 });
-document.addEventListener('change',e=>{if(e.target.id==='mesSel'){mesSel=e.target.value;render()}else if(e.target.closest('#fc'))atualizaResumoCarro()});
+document.addEventListener('change',e=>{if(e.target.id==='mesSel'){mesSel=e.target.value;render()}else if(e.target.id==='mkCarro'){mkCarro=e.target.value;mkIA='';render()}else if(e.target.closest('#fc'))atualizaResumoCarro()});
 document.addEventListener('submit',e=>{
  e.preventDefault();const f=e.target;
  if(f.id==='fc'){const c=lerCarro();if(!c.marca||!c.modelo){toast('Preencha marca e modelo');return}
