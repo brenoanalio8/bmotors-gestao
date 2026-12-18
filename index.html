@@ -85,6 +85,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .sheet h2{display:flex;justify-content:space-between;align-items:center}
 .x-close{background:none;border:0;font-size:28px;line-height:1;width:44px;height:44px;color:var(--mute)}
 .desp{display:grid;grid-template-columns:110px minmax(0,1fr) 110px 44px;gap:6px;margin-bottom:6px}
+.docsWrap{margin-top:20px;background:#1c8cf026;border:1px solid #1c8cf066;border-left:4px solid var(--blue);border-radius:12px;padding:14px}
 .docrow{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;border-bottom:1px solid var(--line);padding:4px 0}
 .docrow:last-child{border:0}
 .desp button{border:1px solid var(--line);background:var(--panel);border-radius:10px;color:var(--red)}
@@ -335,7 +336,9 @@ function formCarro(c){
  <div id="vendaBox" style="display:${c.status==='vendido'?'block':'none'}"><h2 style="margin-top:20px">Venda</h2><div class="f">
  <label>Data da venda<input id="c_dataVenda" type="date" value="${esc(c.dataVenda||hoje())}"></label>
  <label>Valor da venda (R$)<input id="c_valorVenda" inputmode="decimal" value="${c.valorVenda?esc(c.valorVenda):''}"></label>
- <label>Cliente<input id="c_cliente" value="${esc(c.cliente)}"></label>
+ <label>Cliente<input id="c_cliente" value="${esc(c.cliente)}" placeholder="Nome do comprador"></label>
+ <label>Telefone do cliente<input id="c_cliTel" value="${esc(c.cliTel)}" inputmode="tel" placeholder="Opcional"></label>
+ <label>CPF do cliente<input id="c_cliCpf" value="${esc(c.cliCpf)}" inputmode="numeric" placeholder="Opcional"></label>
  <label>Comissão do vendedor (%)<input id="c_comissaoPct" inputmode="decimal" value="${esc(c.comissaoPct??cfg().comissaoPct)}"></label></div>
  <h2 style="margin-top:16px;font-size:17px">Custos da venda</h2><p class="sub" style="margin-top:-8px">Vistoria, garantia, frete, comissão de indicação… (a transferência fica lá em cima, na compra).</p>
  <div id="cvList">${(c.custosVenda||custosPadrao()).map(cvRow).join('')}</div>
@@ -363,10 +366,10 @@ function formCarro(c){
 const DOCS_E=[['crlv','Documento do carro (CRLV) conferido'],['atpv','Recibo de compra (ATPV-e) assinado pelo dono anterior'],['transfLoja','Transferência ou intenção de venda para a loja'],['debitos','Consulta de débitos, multas e IPVA'],['cautelar','Vistoria cautelar / laudo'],['chave','Chave reserva e manual']];
 const DOCS_S=[['contrato','Contrato de compra e venda assinado'],['atpvCli','Recibo (ATPV-e) preenchido para o comprador'],['vistoria','Vistoria de transferência'],['transfCli','Transferência para o comprador concluída'],['comunicado','Comunicação de venda ao Detran'],['docsCli','Cópia dos documentos do cliente']];
 function docRow(k,t,d){const x=(d||{})[k]||{};return `<div class="docrow"><label style="display:flex;gap:10px;align-items:center;color:var(--ink);font-size:15px;font-weight:400;min-height:44px;flex:1 1 240px"><input type="checkbox" data-doc="${k}" style="width:22px;min-height:22px;flex:none" ${x.ok?'checked':''}> ${t}</label><input type="date" data-docd="${k}" value="${esc(x.d||'')}" aria-label="Data: ${t}" style="width:170px;flex:none"></div>`}
-function docsBox(c){const d=c.docs||{};return `<h2 style="margin-top:20px">Documentação</h2><p class="sub" style="margin-top:-8px">Marque o que já foi feito e a data. Fica só para controle da loja.</p>
+function docsBox(c){const d=c.docs||{};return `<div class="docsWrap"><h2 style="margin:0 0 4px;color:var(--blue2)">Documentação</h2><p class="sub" style="margin:0 0 12px">Marque o que já foi feito e a data. Nada aqui é obrigatório: é só para controle da loja.</p>
  <div class="card" style="padding:12px 14px"><b style="font-size:15px">Quando o carro chega</b>${DOCS_E.map(([k,t])=>docRow(k,t,d)).join('')}</div>
  <div class="card docsSaida" style="padding:12px 14px;margin-top:10px;display:${c.status==='vendido'?'block':'none'}"><b style="font-size:15px">Quando o carro é vendido</b>${DOCS_S.map(([k,t])=>docRow(k,t,d)).join('')}</div>
- <div class="f" style="margin-top:10px"><label>Despachante<input id="c_despachante" value="${esc(c.despachante)}" placeholder="Nome e telefone"></label><label>Protocolo / nº do processo<input id="c_protocolo" value="${esc(c.protocolo)}" placeholder="Opcional"></label></div>`}
+ <div class="f" style="margin-top:10px"><label>Despachante<input id="c_despachante" value="${esc(c.despachante)}" placeholder="Nome e telefone"></label><label>Protocolo / nº do processo<input id="c_protocolo" value="${esc(c.protocolo)}" placeholder="Opcional"></label></div></div>`}
 function lerDocs(){const o={};document.querySelectorAll('#fc [data-doc]').forEach(i=>{const k=i.dataset.doc,dt=document.querySelector('#fc [data-docd="'+k+'"]').value;if(i.checked||dt)o[k]={ok:i.checked,d:dt}});return o}
 function docsPend(c){const L=DOCS_E.concat(c.status==='vendido'?DOCS_S:[]);const d=c.docs||{};return{ok:L.filter(([k])=>d[k]&&d[k].ok).length,tot:L.length}}
 const buscaCarro=c=>[c.marca,c.modelo,c.versao,c.ano].filter(Boolean).join(' ');
@@ -382,7 +385,7 @@ function lerCarro(){
  const g=k=>$('c_'+k).value.trim(),id=$('fc').dataset.id;
  const despesas=[...document.querySelectorAll('#despList .desp:not(.cv)')].map(r=>{const i=r.querySelectorAll('input');return{d:i[0].value,desc:i[1].value.trim(),v:num(i[2].value)}}).filter(d=>d.desc||d.v);
  const c={id:id||uid(),marca:g('marca'),modelo:g('modelo'),versao:g('versao'),ano:g('ano'),placa:g('placa').toUpperCase(),cor:g('cor'),km:g('km'),status:g('status'),dataCompra:g('dataCompra'),valorCompra:num(g('valorCompra')),transf:num(g('transf')),precoAnuncio:num(g('precoAnuncio')),fipe:num(g('fipe')),mediaMercado:num(g('mediaMercado')),despesas,obs:g('obs'),docs:lerDocs(),despachante:g('despachante'),protocolo:g('protocolo')};
- if(c.status==='vendido'){c.dataVenda=g('dataVenda');c.valorVenda=num(g('valorVenda'));c.cliente=g('cliente');c.comissaoPct=num(g('comissaoPct'));const pt=$('p_tipo').value;c.pgto={tipo:pt,entrada:pt==='avista'?0:num($('p_entrada').value),finValor:pt==='financiado'?num($('p_finValor').value):0,finData:$('p_finData').value,parcelas:pt==='parcelado'?Math.round(num($('p_parcelas').value)):0,valorParcela:pt==='parcelado'?num($('p_valorParcela').value):0,primeira:$('p_primeira').value};delete c.aReceber;delete c.vencReceber;
+ if(c.status==='vendido'){c.dataVenda=g('dataVenda');c.valorVenda=num(g('valorVenda'));c.cliente=g('cliente');c.cliTel=g('cliTel');c.cliCpf=g('cliCpf');c.comissaoPct=num(g('comissaoPct'));const pt=$('p_tipo').value;c.pgto={tipo:pt,entrada:pt==='avista'?0:num($('p_entrada').value),finValor:pt==='financiado'?num($('p_finValor').value):0,finData:$('p_finData').value,parcelas:pt==='parcelado'?Math.round(num($('p_parcelas').value)):0,valorParcela:pt==='parcelado'?num($('p_valorParcela').value):0,primeira:$('p_primeira').value};delete c.aReceber;delete c.vencReceber;
   const ant=find('carros',c.id);c.troca=$('c_temTroca').checked&&num($('t_valor').value)?{id:ant?.troca?.id||'',marca:$('t_marca').value.trim(),modelo:$('t_modelo').value.trim(),ano:$('t_ano').value.trim(),placa:$('t_placa').value.trim().toUpperCase(),valor:num($('t_valor').value)}:null;
   c.custosVenda=[...document.querySelectorAll('#cvList .desp')].map(r=>{const i=r.querySelectorAll('input');return{desc:i[0].value.trim(),v:num(i[1].value)}}).filter(d=>d.desc||d.v)}
  return c;
