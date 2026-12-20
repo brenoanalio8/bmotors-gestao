@@ -153,7 +153,12 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const dias=(a,b)=>Math.max(0,Math.round((pd(b||hoje())-pd(a))/864e5));
 
 const custoDesp=c=>(c.despesas||[]).reduce((t,d)=>t+num(d.v),0);
-const custoTotal=c=>num(c.valorCompra)+custoDesp(c)+num(c.transf);
+/* consignado: o carro é do dono; a loja ganha a comissão e repassa o resto */
+const ganhoConsig=(c,p)=>{const v=num(c.comValor);return c.comTipo==='fixo'?v:c.comTipo==='pct'?Math.round(p*v/100):Math.max(0,p-num(c.valorMin))};
+const precoRef=c=>c.status==='vendido'?num(c.valorVenda):num(c.precoEsperado)||num(c.precoAnuncio);
+const repasse=c=>{const p=precoRef(c);return c.status!=='vendido'&&!p?num(c.valorMin):Math.max(0,p-ganhoConsig(c,p))};
+const custoTotal=c=>(c.consig?repasse(c):num(c.valorCompra))+custoDesp(c)+num(c.transf);
+const dinheiroLoja=c=>c.consig?custoDesp(c)+num(c.transf):custoTotal(c);
 const lucroCarro=c=>c.status==='vendido'?num(c.valorVenda)-custoTotal(c)-custoVenda(c)-impostoCarro(c):null;
 const nomeCarro=c=>[c.marca,c.modelo,c.versao].filter(Boolean).join(' ')+(c.ano?' '+c.ano:'');
 const contas=()=>demo?DEMO.contas:S.contas;
@@ -172,7 +177,7 @@ function aliqSimples(rbt){if(rbt<=FAIXAS[0][0])return 4;const f=FAIXAS.find(x=>r
 function aliqMes(m){const c=cfg();if(c.regime==='nenhum')return 0;return c.regime==='simples'?aliqSimples(rbt12(m).v):num(c.aliquota)}
 const baseLbl=()=>cfg().regime==='fixo'&&cfg().base==='margem'?'sobre a margem (venda − compra)':'sobre o valor da venda';
 function impostoCarro(c,m){if(c.status!=='vendido')return 0;const k=cfg(),a=aliqMes(m||(c.dataVenda||hoje()).slice(0,7))/100;
- const b=k.regime==='fixo'&&k.base==='margem'?Math.max(0,num(c.valorVenda)-num(c.valorCompra)):num(c.valorVenda);return Math.round(b*a)}
+ const b=k.regime==='fixo'&&k.base==='margem'?Math.max(0,num(c.valorVenda)-(c.consig?repasse(c):num(c.valorCompra))):num(c.valorVenda);return Math.round(b*a)}
 const custoVenda=c=>c.status==='vendido'?(c.custosVenda||[]).reduce((t,d)=>t+num(d.v),0)+Math.round(num(c.valorVenda)*num(c.comissaoPct)/100):0;
 const taxOn=()=>cfg().regime!=='nenhum';
 const pct=v=>(Math.round(v*100)/100).toLocaleString('pt-BR')+'%';
@@ -261,7 +266,7 @@ function render(){
 function painel(){
  const m=mesAtual(),r=resumoMes(m);
  const est=carros().filter(c=>c.status!=='vendido');
- const investido=est.reduce((t,c)=>t+custoTotal(c),0);
+ const investido=est.reduce((t,c)=>t+dinheiroLoja(c),0),esperado=est.reduce((t,c)=>t+precoRef(c)-custoTotal(c),0),fipeEst=est.reduce((t,c)=>t+num(c.fipe),0),nCons=est.filter(c=>c.consig).length;
  const anunciado=est.reduce((t,c)=>t+num(c.precoAnuncio),0);
  const parados=est.filter(c=>dias(c.dataCompra)>=60).sort((a,b)=>dias(b.dataCompra)-dias(a.dataCompra));
  const proximos=ags().filter(a=>!a.feito&&a.data>=hoje()).sort((a,b)=>(a.data+a.hora).localeCompare(b.data+b.hora)).slice(0,5);
@@ -275,8 +280,8 @@ function painel(){
  <div class="grid">
   <div class="card kpi hero"><div class="l">Faturamento do mês</div><div class="v">${brl(r.fat)}</div><div class="s">Vendas ${brl(r.fatCarros)} + outras entradas ${brl(r.ent)}</div></div>
   <div class="card kpi"><div class="l">Lucro do mês</div><div class="v ${r.lucro>=0?'pos':'neg'}">${brl(r.lucro)}</div><div class="s">Lucro nos carros ${brl(r.lucroCarros)} − despesas da loja ${brl(r.sai)}${r.imposto?' − impostos '+brl(r.imposto):''}</div></div>
-  <div class="card kpi"><div class="l">Dinheiro no estoque</div><div class="v">${brl(investido)}</div><div class="s">${est.length} carros · anunciados por ${brl(anunciado)}</div></div>
-  <div class="card kpi"><div class="l">Lucro esperado do estoque</div><div class="v">${brl(anunciado-investido)}</div><div class="s">se vender tudo pelo preço anunciado</div></div>
+  <div class="card kpi"><div class="l">Dinheiro no estoque</div><div class="v">${brl(investido)}</div><div class="s">${est.length} carros${nCons?` (${nCons} consignado${nCons>1?'s':''}, sem dinheiro seu)`:''} · anunciados por ${brl(anunciado)}</div></div>
+  <div class="card kpi"><div class="l">Lucro esperado do estoque</div><div class="v ${esperado>=0?'pos':'neg'}">${brl(esperado)}</div><div class="s">pelo preço que você acha que vai vender (ou o anúncio)${fipeEst?` · estoque na FIPE: ${brl(fipeEst)}`:''}</div></div>
  </div>
  <div class="two">
   <div class="card"><h2>Faturamento e lucro, últimos 6 meses</h2><div class="bars">${meses.map(x=>`<div class="bar"><span>${mesNome(x.k)}</span><div class="tr"><div class="fa" style="width:${x.fat/max*100}%"></div><div class="fl" style="width:${Math.max(0,x.lucro)/max*100}%"></div></div><span class="v">${brl(x.fat)}<br><small class="${x.lucro>=0?'pos':'neg'}">${brl(x.lucro)}</small></span></div>`).join('')}</div>
@@ -290,23 +295,23 @@ function painel(){
 /* ---------- ESTOQUE ---------- */
 function estoque(){
  const all=carros();
- const cnt=s=>all.filter(c=>s==='todos'||c.status===s).length;
- let L=all.filter(c=>filtro==='todos'||c.status===filtro);
+ const ok=(c,s)=>s==='todos'||(s==='consig'?c.consig&&c.status!=='vendido':c.status===s),cnt=s=>all.filter(c=>ok(c,s)).length;
+ let L=all.filter(c=>ok(c,filtro));
  if(busca){const b=busca.toLowerCase();L=L.filter(c=>(nomeCarro(c)+' '+(c.placa||'')+' '+(c.cor||'')).toLowerCase().includes(b))}
  L.sort((a,b)=>(b.dataVenda||b.dataCompra||'').localeCompare(a.dataVenda||a.dataCompra||''));
  return `<div class="row" style="justify-content:space-between"><div><h1>Estoque</h1><p class="sub">Toque num carro para lançar despesas, reservar ou vender.</p></div><button class="btn" data-a="novo-carro">+ Novo carro</button></div>
- <div class="chips">${[['estoque','Em estoque'],['reservado','Reservados'],['vendido','Vendidos'],['todos','Todos']].map(([k,t])=>`<button class="chip ${filtro===k?'on':''}" data-a="filtro" data-id="${k}">${t} (${cnt(k)})</button>`).join('')}</div>
+ <div class="chips">${[['estoque','Em estoque'],['reservado','Reservados'],['vendido','Vendidos'],['consig','Consignados'],['todos','Todos']].map(([k,t])=>`<button class="chip ${filtro===k?'on':''}" data-a="filtro" data-id="${k}">${t} (${cnt(k)})</button>`).join('')}</div>
  <input id="busca" placeholder="Buscar por modelo, placa ou cor" value="${esc(busca)}" style="margin-bottom:14px" aria-label="Buscar carro">
  ${L.length?`<div class="cars">${L.map(carCard).join('')}</div>`:`<div class="card empty"><b>Nenhum carro aqui</b>${all.length?'Mude o filtro acima.':'Cadastre o primeiro carro que você comprou.'}<div style="margin-top:12px"><button class="btn" data-a="novo-carro">Cadastrar carro</button></div></div>`}`;
 }
 function carCard(c){
- const lc=lucroCarro(c),prev=num(c.precoAnuncio)-custoTotal(c),st={estoque:'Em estoque',reservado:'Reservado',vendido:'Vendido'}[c.status];
+ const lc=lucroCarro(c),prev=precoRef(c)-custoTotal(c),st={estoque:'Em estoque',reservado:'Reservado',vendido:'Vendido'}[c.status];
  return `<button class="card car" data-a="ver-carro" data-id="${esc(c.id)}">
- <div class="row" style="justify-content:space-between;width:100%"><span class="tag ${esc(c.status)}">${st}</span><span class="m">${c.status==='vendido'?'vendido em '+dbr(c.dataVenda):dias(c.dataCompra)+' dias na loja'}</span></div>
+ <div class="row" style="justify-content:space-between;width:100%"><span><span class="tag ${esc(c.status)}">${st}</span>${c.consig?` <span class="tag" style="background:#1c8cf026;color:var(--blue2)">Consignado</span>`:''}</span><span class="m">${c.status==='vendido'?'vendido em '+dbr(c.dataVenda):dias(c.dataCompra)+' dias na loja'}</span></div>
  <div class="t">${esc(nomeCarro(c))}</div><div class="m">${esc([c.placa,c.cor,c.km?Number(num(c.km)).toLocaleString('pt-BR')+' km':''].filter(Boolean).join(' · '))}</div>
  ${(()=>{const p=docsPend(c);return `<div class="m ${p.ok===p.tot?'pos':'warn'}" style="font-weight:700">${p.ok===p.tot?'Documentação completa':'Documentação: '+p.ok+' de '+p.tot+' itens feitos'}</div>`})()}
- <div class="nums" style="width:100%"><span>Custo total</span><span>${brl(custoTotal(c))}</span>
- ${c.status==='vendido'?`<span>Vendido por</span><span>${brl(c.valorVenda)}</span><span>${taxOn()?'Custos venda + imposto':'Custos da venda'}</span><span>${brl(custoVenda(c)+impostoCarro(c))}</span><span>Lucro líquido</span><span class="${lc>=0?'pos':'neg'}">${brl(lc)}</span>`:`<span>Anúncio</span><span>${brl(c.precoAnuncio)}</span>${num(c.fipe)?`<span>FIPE</span><span>${brl(c.fipe)}</span>`:''}<span>Margem prevista</span><span class="${prev>=0?'pos':'neg'}">${brl(prev)}</span>`}</div></button>`;
+ <div class="nums" style="width:100%">${c.consig?`<span>Mínimo do dono</span><span>${brl(c.valorMin)}</span>`:`<span>Custo total</span><span>${brl(custoTotal(c))}</span>`}
+ ${c.status==='vendido'?`<span>Vendido por</span><span>${brl(c.valorVenda)}</span><span>${taxOn()?'Custos venda + imposto':'Custos da venda'}</span><span>${brl(custoVenda(c)+impostoCarro(c))}</span><span>Lucro líquido</span><span class="${lc>=0?'pos':'neg'}">${brl(lc)}</span>`:`<span>Anúncio</span><span>${brl(c.precoAnuncio)}</span>${num(c.fipe)?`<span>FIPE</span><span>${brl(c.fipe)}</span>`:''}${num(c.precoEsperado)?`<span>Acho que vendo por</span><span>${brl(c.precoEsperado)}</span>`:''}<span>Lucro esperado</span><span class="${prev>=0?'pos':'neg'}">${brl(prev)}</span>`}</div></button>`;
 }
 function formCarro(c){
  c=c||{status:'estoque',dataCompra:hoje(),despesas:[],transf:cfg().transfPadrao||''};
@@ -326,11 +331,20 @@ function formCarro(c){
  <label>Média dos anúncios (R$)<input id="c_mediaMercado" inputmode="decimal" value="${num(c.mediaMercado)?esc(c.mediaMercado):''}" placeholder="Mesmo modelo e ano"></label>
  <div class="w row" style="gap:8px"><span class="sub" style="margin:0;font-size:14px;flex:1 1 220px">FIPE e média dos anúncios são só para você, não aparecem no site.</span><a class="btn g sm" href="https://veiculos.fipe.org.br/" target="_blank" rel="noopener">Consultar FIPE</a><a class="btn g sm" id="lnkOlx" href="${linkOlx(c)}" target="_blank" rel="noopener">Anúncios na OLX</a><a class="btn g sm" id="lnkWm" href="${linkWm(c)}" target="_blank" rel="noopener">Anúncios na Webmotors</a></div>
  </div>
- <h2 style="margin-top:20px">Compra</h2><div class="f">
- <label>Data da compra<input id="c_dataCompra" type="date" value="${esc(c.dataCompra)}"></label>
- <label>Valor pago (R$)<input id="c_valorCompra" inputmode="decimal" value="${c.valorCompra?esc(c.valorCompra):''}" placeholder="45.000"></label>
+ <h2 style="margin-top:20px">Compra / entrada</h2>
+ <label style="display:flex;gap:10px;align-items:center;color:var(--ink);font-size:15px;min-height:44px;margin-bottom:6px"><input type="checkbox" id="c_consig" style="width:22px;min-height:22px;flex:none" ${c.consig?'checked':''}> Carro consignado (é de outra pessoa, eu vendo e ganho comissão)</label>
+ <div id="consigBox" class="docsWrap" style="margin:0 0 12px;display:${c.consig?'block':'none'}"><div class="f">
+ <label>Nome do dono<input id="c_dono" value="${esc(c.dono)}" placeholder="Quem deixou o carro"></label>
+ <label>Telefone do dono<input id="c_donoTel" value="${esc(c.donoTel)}" inputmode="tel" placeholder="Opcional"></label>
+ <label>Valor mínimo que o dono quer (R$)<input id="c_valorMin" inputmode="decimal" value="${num(c.valorMin)?esc(c.valorMin):''}" placeholder="Ex.: 40.000"></label>
+ <label>Como eu ganho<select id="c_comTipo">${[['dif','Tudo que passar do mínimo'],['fixo','Comissão fixa (R$)'],['pct','Porcentagem da venda (%)']].map(([k,t])=>`<option value="${k}" ${(c.comTipo||'dif')===k?'selected':''}>${t}</option>`).join('')}</select></label>
+ <label class="comV">Valor da comissão<input id="c_comValor" inputmode="decimal" value="${num(c.comValor)?esc(c.comValor):''}" placeholder="R$ ou %"></label>
+ </div></div><div class="f">
+ <label>Data da compra / que chegou<input id="c_dataCompra" type="date" value="${esc(c.dataCompra)}"></label>
+ <label class="pagoL">Valor pago (R$)<input id="c_valorCompra" inputmode="decimal" value="${c.valorCompra?esc(c.valorCompra):''}" placeholder="45.000"></label>
  <label>Custo de transferência (R$)<input id="c_transf" inputmode="decimal" value="${num(c.transf)?esc(c.transf):''}" placeholder="Ex.: 800"></label>
  <label>Preço de anúncio (R$)<input id="c_precoAnuncio" inputmode="decimal" value="${c.precoAnuncio?esc(c.precoAnuncio):''}" placeholder="52.900"></label>
+ <label>Preço que acho que vou vender (R$)<input id="c_precoEsperado" inputmode="decimal" value="${num(c.precoEsperado)?esc(c.precoEsperado):''}" placeholder="Opcional"></label>
  </div>
  <h2 style="margin-top:20px">Preparação do carro</h2><p class="sub" style="margin-top:-8px">Lavagem, mecânica, pneus, documentação… entram no custo e no lucro.</p>
  <div id="despList">${(c.despesas||[]).map(despRow).join('')}</div>${dl}
@@ -386,19 +400,20 @@ function despRow(d){d=d||{d:hoje(),desc:'',v:''};return `<div class="desp"${d.cp
 function lerCarro(){
  const g=k=>$('c_'+k).value.trim(),id=$('fc').dataset.id;
  const despesas=[...document.querySelectorAll('#despList .desp:not(.cv)')].map(r=>{const i=r.querySelectorAll('input');return{d:i[0].value,desc:i[1].value.trim(),v:num(i[2].value),...(r.dataset.cp?{cp:r.dataset.cp}:{})}}).filter(d=>d.desc||d.v);
- const c={id:id||uid(),marca:g('marca'),modelo:g('modelo'),versao:g('versao'),ano:g('ano'),placa:g('placa').toUpperCase(),cor:g('cor'),km:g('km'),status:g('status'),dataCompra:g('dataCompra'),valorCompra:num(g('valorCompra')),transf:num(g('transf')),precoAnuncio:num(g('precoAnuncio')),fipe:num(g('fipe')),mediaMercado:num(g('mediaMercado')),despesas,obs:g('obs'),docs:lerDocs(),despachante:g('despachante'),protocolo:g('protocolo')};
+ const c={id:id||uid(),marca:g('marca'),modelo:g('modelo'),versao:g('versao'),ano:g('ano'),placa:g('placa').toUpperCase(),cor:g('cor'),km:g('km'),status:g('status'),dataCompra:g('dataCompra'),valorCompra:num(g('valorCompra')),transf:num(g('transf')),precoAnuncio:num(g('precoAnuncio')),fipe:num(g('fipe')),mediaMercado:num(g('mediaMercado')),despesas,obs:g('obs'),docs:lerDocs(),despachante:g('despachante'),protocolo:g('protocolo'),precoEsperado:num(g('precoEsperado')),consig:$('c_consig').checked};
+ if(c.consig){c.valorCompra=0;c.dono=g('dono');c.donoTel=g('donoTel');c.valorMin=num(g('valorMin'));c.comTipo=g('comTipo');c.comValor=num(g('comValor'))}
  if(c.status==='vendido'){c.dataVenda=g('dataVenda');c.valorVenda=num(g('valorVenda'));c.cliente=g('cliente');c.cliTel=g('cliTel');c.cliCpf=g('cliCpf');c.comissaoPct=num(g('comissaoPct'));const pt=$('p_tipo').value;c.pgto={tipo:pt,entrada:pt==='avista'?0:num($('p_entrada').value),finValor:pt==='financiado'?num($('p_finValor').value):0,finData:$('p_finData').value,parcelas:pt==='parcelado'?Math.round(num($('p_parcelas').value)):0,valorParcela:pt==='parcelado'?num($('p_valorParcela').value):0,primeira:$('p_primeira').value};delete c.aReceber;delete c.vencReceber;
   const ant=find('carros',c.id);c.troca=$('c_temTroca').checked&&num($('t_valor').value)?{id:ant?.troca?.id||'',marca:$('t_marca').value.trim(),modelo:$('t_modelo').value.trim(),ano:$('t_ano').value.trim(),placa:$('t_placa').value.trim().toUpperCase(),valor:num($('t_valor').value)}:null;
   c.custosVenda=[...document.querySelectorAll('#cvList .desp')].map(r=>{const i=r.querySelectorAll('input');return{desc:i[0].value.trim(),v:num(i[1].value)}}).filter(d=>d.desc||d.v)}
  return c;
 }
 function atualizaResumoCarro(){
- if(!$('fc'))return;const c=lerCarro();{const t=$('p_tipo').value;document.querySelectorAll('.pg-ent').forEach(e=>e.style.display=t==='avista'?'none':'');document.querySelectorAll('.pg-fin').forEach(e=>e.style.display=t==='financiado'?'':'none');document.querySelectorAll('.pg-par').forEach(e=>e.style.display=t==='parcelado'?'':'none');$('fc').querySelector('.pg-info').style.display=t==='avista'?'none':''}$('vendaBox').style.display=c.status==='vendido'?'block':'none';$('fc').querySelector('.docsSaida').style.display=c.status==='vendido'?'block':'none';$('trocaBox').style.display=$('c_temTroca').checked?'block':'none';
+ if(!$('fc'))return;const c=lerCarro();{const t=$('p_tipo').value;document.querySelectorAll('.pg-ent').forEach(e=>e.style.display=t==='avista'?'none':'');document.querySelectorAll('.pg-fin').forEach(e=>e.style.display=t==='financiado'?'':'none');document.querySelectorAll('.pg-par').forEach(e=>e.style.display=t==='parcelado'?'':'none');$('fc').querySelector('.pg-info').style.display=t==='avista'?'none':''}$('vendaBox').style.display=c.status==='vendido'?'block':'none';$('fc').querySelector('.docsSaida').style.display=c.status==='vendido'?'block':'none';$('trocaBox').style.display=$('c_temTroca').checked?'block':'none';$('consigBox').style.display=c.consig?'block':'none';$('fc').querySelector('.pagoL').style.display=c.consig?'none':'';$('fc').querySelector('.comV').style.display=c.consig&&c.comTipo!=='dif'?'':'none';
  $('lnkOlx').href=linkOlx(c);$('lnkWm').href=linkWm(c);
- const ref=(num(c.fipe)?`<span>Anúncio x FIPE (${brl(c.fipe)})</span><span>${compara(c.precoAnuncio,c.fipe)}</span><span>Valor pago x FIPE</span><span>${compara(c.valorCompra,c.fipe)}</span>`:'')+(num(c.mediaMercado)?`<span>Anúncio x média dos anúncios (${brl(c.mediaMercado)})</span><span>${compara(c.precoAnuncio,c.mediaMercado)}</span>`:'');
+ const ref=(num(c.fipe)?`<span>Anúncio x FIPE (${brl(c.fipe)})</span><span>${compara(c.precoAnuncio,c.fipe)}</span>${c.consig?'':`<span>Valor pago x FIPE</span><span>${compara(c.valorCompra,c.fipe)}</span>`}`:'')+(num(c.mediaMercado)?`<span>Anúncio x média dos anúncios (${brl(c.mediaMercado)})</span><span>${compara(c.precoAnuncio,c.mediaMercado)}</span>`:'');
  const ct=custoTotal(c);
  if(c.status==='vendido'){const cv=(c.custosVenda||[]).reduce((t,d)=>t+num(d.v),0),com=Math.round(num(c.valorVenda)*num(c.comissaoPct)/100),imp=impostoCarro(c),lc=lucroCarro(c),m=(c.dataVenda||hoje()).slice(0,7);
-  $('resumoCarro').innerHTML=`<h2 style="font-size:17px">Conta da venda</h2><div class="nums"><span>Vendido por</span><span>${brl(c.valorVenda)}</span><span>− Valor pago</span><span>${brl(c.valorCompra)}</span><span>− Preparação do carro</span><span>${brl(custoDesp(c))}</span>${num(c.transf)?`<span>− Transferência</span><span>${brl(c.transf)}</span>`:''}<span>− Custos da venda</span><span>${brl(cv)}</span>${com?`<span>− Comissão (${pct(num(c.comissaoPct))})</span><span>${brl(com)}</span>`:''}${taxOn()?`<span>− Imposto (${pct(aliqMes(m))} ${baseLbl()})</span><span>${brl(imp)}</span>`:''}<span style="font-weight:800">= Lucro líquido</span><span class="${lc>=0?'pos':'neg'}" style="font-size:18px">${brl(lc)}${c.valorVenda?' ('+Math.round(lc/c.valorVenda*100)+'% da venda)':''}</span></div>
+  $('resumoCarro').innerHTML=`<h2 style="font-size:17px">Conta da venda</h2><div class="nums"><span>Vendido por</span><span>${brl(c.valorVenda)}</span><span>− ${c.consig?'Repasse ao dono':'Valor pago'}</span><span>${brl(c.consig?repasse(c):c.valorCompra)}</span><span>− Preparação do carro</span><span>${brl(custoDesp(c))}</span>${num(c.transf)?`<span>− Transferência</span><span>${brl(c.transf)}</span>`:''}<span>− Custos da venda</span><span>${brl(cv)}</span>${com?`<span>− Comissão (${pct(num(c.comissaoPct))})</span><span>${brl(com)}</span>`:''}${taxOn()?`<span>− Imposto (${pct(aliqMes(m))} ${baseLbl()})</span><span>${brl(imp)}</span>`:''}<span style="font-weight:800">= Lucro líquido</span><span class="${lc>=0?'pos':'neg'}" style="font-size:18px">${brl(lc)}${c.valorVenda?' ('+Math.round(lc/c.valorVenda*100)+'% da venda)':''}</span></div>
   ${(()=>{const g=pgtoDe(c),tr=num(c.troca?.valor),resto=num(c.valorVenda)-tr;let h='';
    if(tr)h+=`<span>Carro na troca</span><span>${brl(tr)}</span>`;
    if(g.tipo==='avista')h+=`<span>Dinheiro na hora</span><span>${brl(resto)}</span>`;
@@ -408,8 +423,9 @@ function atualizaResumoCarro(){
     const tot=num(g.entrada)+num(g.finValor)+num(g.parcelas)*num(g.valorParcela),dif=tot-resto;
     if(Math.abs(dif)>=1)h+=dif>0?`<span>Juros que você vai ganhar</span><span class="pos">${brl(dif)}</span>`:`<span class="warn">Falta fechar a conta</span><span class="warn">${brl(-dif)}</span>`}
    return `<h2 style="font-size:17px;margin-top:14px">Como você recebe</h2><div class="nums">${h}</div>`})()}`;return}
- const lc=c.precoAnuncio-ct;
- $('resumoCarro').innerHTML=`<div class="nums"><span>Valor pago</span><span>${brl(c.valorCompra)}</span><span>Preparação do carro</span><span>${brl(custoDesp(c))}</span><span>Custo de transferência</span><span>${brl(c.transf)}</span><span style="font-weight:800">Custo total</span><span>${brl(ct)}</span>${c.precoAnuncio?`<span>Margem se vender pelo anúncio</span><span class="${lc>=0?'pos':'neg'}">${brl(lc)}${ct?' ('+Math.round(lc/ct*100)+'%)':''}</span>`:'<span>Margem</span><span>coloque o preço de anúncio</span>'}${ref}</div>`;
+ const pr=precoRef(c),lc=pr-ct;
+ if(c.consig){$('resumoCarro').innerHTML=`<div class="nums"><span>Mínimo do dono</span><span>${brl(c.valorMin)}</span>${pr?`<span>Se vender por ${brl(pr)}, você ganha</span><span>${brl(ganhoConsig(c,pr))}</span><span>Repasse ao dono</span><span>${brl(repasse(c))}</span>`:''}<span>− Preparação e transferência</span><span>${brl(custoDesp(c)+num(c.transf))}</span><span style="font-weight:800">= Lucro esperado</span><span class="${lc>=0?'pos':'neg'}">${pr?brl(lc):'coloque o preço de anúncio'}</span>${ref}</div>`;return}
+ $('resumoCarro').innerHTML=`<div class="nums"><span>Valor pago</span><span>${brl(c.valorCompra)}</span><span>Preparação do carro</span><span>${brl(custoDesp(c))}</span><span>Custo de transferência</span><span>${brl(c.transf)}</span><span style="font-weight:800">Custo total</span><span>${brl(ct)}</span>${pr?`<span>Margem se vender por ${brl(pr)}</span><span class="${lc>=0?'pos':'neg'}">${brl(lc)}${ct?' ('+Math.round(lc/ct*100)+'%)':''}</span>`:'<span>Margem</span><span>coloque o preço de anúncio</span>'}${ref}</div>`;
 }
 
 /* ---------- FINANCEIRO ---------- */
